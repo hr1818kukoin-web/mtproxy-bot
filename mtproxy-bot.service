@@ -1,0 +1,34 @@
+# نمونهٔ یونیت systemd برای اجرای بات روی VPS لینوکسی.
+# 1) پروژه را در /opt/mtproxy-bot بگذارید (یا WorkingDirectory و ExecStart را عوض کنید)
+# 2) وابستگی‌ها را نصب کنید:  python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+# 3) فایل .env کنار bot.py بسازید و BOT_TOKEN را در آن بگذارید:  chmod 600 /opt/mtproxy-bot/.env
+# 4) این فایل را کپی و فعال کنید:
+#      sudo cp mtproxy-bot.service /etc/systemd/system/
+#      sudo systemctl daemon-reload
+#      sudo systemctl enable --now mtproxy-bot
+#      sudo journalctl -u mtproxy-bot -f
+[Unit]
+Description=Telegram MTProxy list bot (long polling)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/mtproxy-bot
+# اگر از virtualenv استفاده می‌کنید:
+# ExecStart=/opt/mtproxy-bot/.venv/bin/python bot.py
+ExecStart=/usr/bin/python3 bot.py
+# توکن و تنظیمات اختیاری از فایل .env کنار bot.py خوانده می‌شوند؛
+# EnvironmentFile هم راه دیگری است:
+# EnvironmentFile=/opt/mtproxy-bot/.env
+Restart=always
+RestartSec=5
+# با SIGTERM (پیش‌فرض) بات تمیز خارج می‌شود و وضعیت را در verified.json ذخیره می‌کند.
+StopSignal=SIGTERM
+TimeoutStopSec=20
+# اجرای بدون root (اختیاری ولی توصیه‌شده):
+# User=mtproxy
+# Group=mtproxy
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,21 @@
+# اسرار و تنظیمات محلی (هیچ‌وقت توکن را کامیت نکنید)
+.env
+.env.*
+!.env.example
+
+# وضعیت و لاگ اجرا
+crash.log
+*.log
+verified.json
+verified.json.tmp
+
+# خروجی‌های ساخت/بسته‌بندی
+mtproxy-bot.zip
+*.zip
+
+# پایتون
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.venv/
