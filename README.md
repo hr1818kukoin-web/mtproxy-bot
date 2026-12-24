@@ -55,7 +55,11 @@
 | `mtprobe.py` | تست واقعی پروکسی: هندشیک MTProxy (obfuscated2) + فرستادن `req_pq_multi` و انتظار برای `resPQ` از تلگرام |
 | `requirements.txt` | وابستگی‌ها (`python-telegram-bot`، `httpx` و `cryptography`) |
 | `Dockerfile` / `.dockerignore` | ساخت ایمیج Docker (کاربر غیر root، والیوم `/data` برای وضعیت و لاگ) |
-| `mtproxy-bot.service` | نمونهٔ یونیت systemd برای اجرای ۲۴ساعته روی VPS لینوکسی |
+| `docker-compose.yml` | اجرای Docker با یک دستور؛ وضعیت و لاگ در پوشهٔ `./data` کنار پروژه می‌مانند |
+| `install-docker.sh` | نصب خودکار با Docker روی سرور لینوکسی (نصب Docker، پرسیدن مخفیانهٔ توکن، ساخت `.env`، اجرا و نمایش لاگ) |
+| `install-systemd.sh` | نصب خودکار بدون Docker روی Ubuntu/Debian (venv، کاربر `mtproxy`، سرویس systemd در `/opt/mtproxy-bot`) |
+| `MIGRATION.md` | راهنمای جامع انتقال به سرور دیگر (چک‌لیست، ترتیب امن، بکاپ، عیب‌یابی) |
+| `mtproxy-bot.service` | یونیت نمونهٔ systemd برای نصب دستی روی VPS لینوکسی |
 | `Procfile` | فرمان اجرا برای Render/Railway/Heroku-مانندها (`worker: python bot.py`) |
 | `.env.example` | نمونهٔ متغیرهای محیطی؛ کپی آن به `.env` و پر کردن مقادیر |
 | `PROMO.md` | راهنمای معرفی و تبلیغ بات (متن پست کانال، BotFather، دایرکتوری‌ها، تقویم دو هفته‌ای) |
@@ -90,6 +94,8 @@
 هر ماژول می‌تواند از **Secret/Environment پنل میزبان** یا از فایل `.env` کنار `bot.py` (نمونه: `.env.example`) بخواند. اولویت با متغیرهای محیطی واقعی است. مسیر `STATE_FILE` و `LOG_FILE` داخل `.env` هم اعمال می‌شود.
 
 ## مهاجرت و اجرا روی سرور دیگر
+
+> 📦 **بسته و راهنمای کامل مهاجرت:** [MIGRATION.md](MIGRATION.md) راهنمای گام‌به‌گام و کامل انتقال است (چک‌لیست، ترتیب امن، بکاپ، عیب‌یابی و پرسش‌های پرتکرار). دو اسکریپت نصب خودکار هم اضافه شده: `install-docker.sh` (Docker) و `install-systemd.sh` (VPS + systemd) که توکن را مخفیانه می‌پرسند و همه‌چیز را راه می‌اندازند؛ `docker-compose.yml` هم برای اجرای دستی Docker است.
 
 بات هیچ وابستگی‌ای به Botkeep ندارد: فقط پایتون ۳٫۱۰ به بالا، `requirements.txt` و متغیر `BOT_TOKEN` لازم است. چون از long polling استفاده می‌کند نه پورت ورودی لازم است و نه دامنه.
 

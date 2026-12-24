@@ -18,3 +18,7 @@ Dockerfile
 .dockerignore
 Procfile
 mtproxy-bot.service
+docker-compose.yml
+install-docker.sh
+install-systemd.sh
+MIGRATION.md

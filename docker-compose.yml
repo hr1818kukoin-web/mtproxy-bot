@@ -1,0 +1,20 @@
+# اجرای بات با Docker Compose:
+#   1) mkdir -p data && sudo chown 10001:10001 data
+#   2) فایل .env را بسازید (BOT_TOKEN=... و اختیاری CHANNEL_URL=...)
+#   3) docker compose up -d --build
+#   4) docker compose logs -f --tail=50
+#
+# وضعیت (verified.json) و لاگ (crash.log) داخل ./data روی خود سرور می‌مانند؛
+# برای بکاپ یا انتقال به سرور دیگر فقط همین پوشه را کپی کنید.
+services:
+  mtproxy-bot:
+    build: .
+    image: mtproxy-bot:latest
+    container_name: mtproxy-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./data:/data
+    # به بات فرصت می‌دهد هنگام توقف تمیز، وضعیت را در /data/verified.json ذخیره کند.
+    stop_grace_period: 30s
