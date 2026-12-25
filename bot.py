@@ -17,6 +17,7 @@ import asyncio
 import html
 import logging
 import os
+import re
 import sys
 import time
 import traceback
@@ -585,6 +586,221 @@ async def on_inline(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             logger.exception("inline query answer failed")
 
 
+# ---------- پست روزانهٔ خودکار کانال ----------
+
+DEFAULT_CHANNEL_POST_TIMES = "12:30,21:30"  # به وقت تهران؛ پرترددترین ساعت‌های تلگرام در ایران
+
+
+def _channel_target() -> str | None:
+    """مقصد پست کانال: متغیر CHANNEL_ID (مثل @my_channel یا -100...) یا نام کاربری عمومی از CHANNEL_URL.
+
+    لینک‌های دعوت خصوصی (t.me/+... یا t.me/joinchat/...) به‌عنوان مقصد پست قابل استفاده نیستند؛
+    در آن صورت باید CHANNEL_ID (شناسهٔ عددی -100...) تنظیم شود.
+    """
+    target = os.environ.get("CHANNEL_ID", "").strip()
+    if target:
+        return target
+    url = _channel_url()
+    if not url:
+        return None
+    match = re.match(r"^(?:https?://)?(?:t\.me|telegram\.me)/([A-Za-z][A-Za-z0-9_]{3,31})/?$", url)
+    return f"@{match.group(1)}" if match else None
+
+
+def _channel_post_times() -> list[tuple[int, int]]:
+    """ساعت‌های پست روزانه از متغیر CHANNEL_POST_TIMES (مثلاً «12:30,21:30»). خالی/off = غیرفعال."""
+    raw = os.environ.get("CHANNEL_POST_TIMES", DEFAULT_CHANNEL_POST_TIMES).strip()
+    if raw.lower() in {"off", "none", "no", "0", "disable", "disabled"}:
+        return []
+    times: list[tuple[int, int]] = []
+    for part in raw.replace("،", ",").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        match = re.fullmatch(r"(\d{1,2}):(\d{2})", part)
+        if not match or not (0 <= int(match.group(1)) <= 23 and 0 <= int(match.group(2)) <= 59):
+            logger.warning("ignoring invalid CHANNEL_POST_TIMES entry: %r", part)
+            continue
+        times.append((int(match.group(1)), int(match.group(2))))
+    return sorted(set(times))
+
+
+def _next_channel_slot(now: datetime, times: list[tuple[int, int]]) -> datetime | None:
+    """نزدیک‌ترین نوبت پست بعدی (به وقت تهران)."""
+    for day_offset in (0, 1):
+        day = (now + timedelta(days=day_offset)).date()
+        for hour, minute in times:
+            slot = datetime(day.year, day.month, day.day, hour, minute, tzinfo=TEHRAN_TZ)
+            if slot > now:
+                return slot
+    return None
+
+
+def _channel_slot_key(slot: datetime) -> str:
+    return f"{slot:%Y-%m-%d %H:%M}"
+
+
+def _daily_post_content(
+    pool: ProxyPool, bot_username: str | None
+) -> tuple[str, InlineKeyboardMarkup] | None:
+    """متن و دکمه‌های پست «بهترین پروکسی‌های امروز» کانال؛ اگر پروکسی آماده نباشد None."""
+    items = pool.top(count=5)
+    if not items:
+        return None
+    iran_active = pool.iran_active
+    lines = [
+        "<b>🔥 بهترین پروکسی‌های رایگان MTProxy امروز</b>",
+        "",
+        "این ۵ مورد همین الان از شبکه‌های ایران تست شده و در دسترس‌اند:"
+        if iran_active
+        else "این ۵ مورد همین الان از سرور بات تست شده و در دسترس‌اند:",
+        "",
+    ]
+    rows: list[list[InlineKeyboardButton]] = []
+    for index, item in enumerate(items, start=1):
+        parts = [f"<code>{html.escape(item.proxy.server)}:{item.proxy.port}</code>", _latency_text(item, iran_active)]
+        if item.tg_latency_ms is not None:
+            parts.append(f"📨 {item.tg_latency_ms:.0f}ms")
+        if item.iran_ok_nodes > 0:
+            parts.append(f"🇮🇷 {item.iran_ok_nodes}/{item.iran_nodes_total}")
+        if item.proxy.fake_tls:
+            parts.append("🕊")
+        if item.iran_hosted:
+            parts.append("🏠")
+        if item.user_good > 0:
+            parts.append("⭐")
+        lines.append(f"{index}. " + " — ".join(parts))
+        rows.append([InlineKeyboardButton(_connect_label(index, item, iran_active), url=item.proxy.link)])
+    lines += [
+        "",
+        "⚡ = تأخیر از ایران (هرچه کمتر، بهتر) · 📨 = تأخیر واقعی اتصال به تلگرام",
+        "🕊 = fake-TLS · 🏠 = میزبان ایران · ⭐ = تأیید کاربران",
+        "روی دکمهٔ «اتصال» بزنید تا تلگرام پروکسی را فعال کند.",
+    ]
+    if bot_username:
+        lines += ["", f"🎁 دریافت ۵ پروکسی رایگان دیگر: @{html.escape(bot_username)}"]
+        rows.append([InlineKeyboardButton("🎁 دریافت پروکسی رایگان", url=f"https://t.me/{bot_username}")])
+        share_url = _share_url(bot_username)
+        if share_url:
+            rows.append([InlineKeyboardButton("📣 ارسال به دوستان", url=share_url)])
+    return "\n".join(lines), InlineKeyboardMarkup(rows)
+
+
+async def _post_to_channel(application: Application, target: str) -> bool:
+    """یک پست «بهترین پروکسی‌های امروز» به کانال می‌فرستد. بات باید در کانال ادمین/عضو با اجازهٔ ارسال باشد."""
+    pool: ProxyPool = application.bot_data["pool"]
+    try:
+        await pool.wait_ready(timeout=20.0)
+    except Exception:
+        logger.info("daily channel post: pool not ready yet, continuing", exc_info=True)
+    username = getattr(application.bot, "username", None)
+    if not username:
+        try:
+            username = (await application.bot.get_me()).username
+        except Exception:
+            username = None
+    content = _daily_post_content(pool, username)
+    if content is None:
+        logger.warning("daily channel post skipped: no verified proxy available yet (target=%s)", target)
+        return False
+    text, keyboard = content
+    try:
+        message = await application.bot.send_message(
+            chat_id=target,
+            text=text,
+            reply_markup=keyboard,
+            parse_mode=ParseMode.HTML,
+            link_preview_options=NO_PREVIEW,
+        )
+    except Exception as exc:
+        logger.warning(
+            "daily channel post failed (target=%s): %s: %s — make sure the bot is an admin in the channel "
+            "with permission to post messages",
+            target,
+            type(exc).__name__,
+            exc,
+        )
+        return False
+    logger.info(
+        "daily channel post sent: chat=%s message_id=%s items=%d",
+        target,
+        getattr(message, "message_id", "?"),
+        len(pool.top(count=5)),
+    )
+    return True
+
+
+async def daily_channel_post_loop(application: Application) -> None:
+    """هر روز در ساعت‌های CHANNEL_POST_TIMES (به وقت تهران) پست «بهترین پروکسی‌های امروز» را به کانال می‌فرستد."""
+    target = _channel_target()
+    times = _channel_post_times()
+    if not target:
+        logger.info("daily channel post: disabled (CHANNEL_ID / CHANNEL_URL public link not set)")
+        return
+    if not times:
+        logger.info("daily channel post: disabled by CHANNEL_POST_TIMES=%r", os.environ.get("CHANNEL_POST_TIMES", ""))
+        return
+    schedule_text = ", ".join(f"{hour:02d}:{minute:02d}" for hour, minute in times)
+    logger.info("daily channel post: enabled target=%s times=%s (Tehran)", target, schedule_text)
+    posted: set[str] = application.bot_data.setdefault("channel_posted", set())
+    while True:
+        try:
+            now = datetime.now(TEHRAN_TZ)
+            due_slot: datetime | None = None
+            for hour, minute in times:
+                slot = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+                delta = (now - slot).total_seconds()
+                if 0 <= delta < 90 and _channel_slot_key(slot) not in posted:
+                    due_slot = slot
+                    break
+            if due_slot is not None:
+                key = _channel_slot_key(due_slot)
+                posted.add(key)
+                if len(posted) > 400:  # جلوگیری از رشد بی‌نهایت حافظه
+                    posted.intersection_update(sorted(posted)[-200:])
+                await _post_to_channel(application, target)
+                await asyncio.sleep(5)
+                continue
+            upcoming = _next_channel_slot(now, times)
+            if upcoming is None:
+                await asyncio.sleep(60)
+                continue
+            wait = (upcoming - now).total_seconds()
+            await asyncio.sleep(max(1.0, min(wait, 60.0)))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("daily channel post loop error")
+            await asyncio.sleep(30)
+
+
+def _admin_ids() -> set[str]:
+    raw = os.environ.get("ADMIN_IDS", "")
+    return {part.strip() for part in raw.replace("،", ",").split(",") if part.strip()}
+
+
+async def cmd_channelpost(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """«/channelpost»: ارسال دستی همین حالای پست کانال — فقط برای شناسه‌های داخل ADMIN_IDS."""
+    user_id = str(getattr(update.effective_user, "id", ""))
+    if not _admin_ids() or user_id not in _admin_ids():
+        await update.effective_message.reply_text("⛔ این دستور فقط برای مدیر بات فعال است.")
+        return
+    target = _channel_target()
+    if not target:
+        await update.effective_message.reply_text(
+            "مقصد کانال تنظیم نشده؛ CHANNEL_ID (مثل @my_channel) یا CHANNEL_URL را در تنظیمات بگذارید."
+        )
+        return
+    ok = await _post_to_channel(context.application, target)
+    if ok:
+        await update.effective_message.reply_text("✅ پست کانال فرستاده شد.")
+    else:
+        await update.effective_message.reply_text(
+            "❌ ارسال پست به کانال ناموفق بود؛ جزئیات در crash.log است. "
+            "مطمئن شوید بات در کانال ادمین با اجازهٔ «ارسال پیام» است و مقصد درست تنظیم شده."
+        )
+
+
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     text = (update.effective_message.text or "").strip()
     pool: ProxyPool = context.application.bot_data["pool"]
@@ -833,20 +1049,23 @@ async def _post_init(application: Application) -> None:
     task = asyncio.create_task(verifier_loop(pool), name="proxy-verifier")
     application.bot_data["verifier_task"] = task
     logger.info("verifier task started")
+    channel_task = asyncio.create_task(daily_channel_post_loop(application), name="channel-daily-post")
+    application.bot_data["channel_task"] = channel_task
 
 
 async def _post_shutdown(application: Application) -> None:
-    """حلقهٔ تست پس‌زمینه را هنگام خاموش‌شدن سرور تمیز متوقف می‌کند."""
-    task: asyncio.Task | None = application.bot_data.pop("verifier_task", None)
-    if task is not None and not task.done():
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
-        except Exception:
-            logger.warning("verifier task ended with an error during shutdown", exc_info=True)
-        logger.info("verifier task stopped")
+    """حلقه‌های پس‌زمینه (تست پروکسی و پست روزانهٔ کانال) را هنگام خاموش‌شدن سرور تمیز متوقف می‌کند."""
+    for key in ("channel_task", "verifier_task"):
+        task: asyncio.Task | None = application.bot_data.pop(key, None)
+        if task is not None and not task.done():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+            except Exception:
+                logger.warning("%s ended with an error during shutdown", key, exc_info=True)
+            logger.info("%s stopped", key)
     pool: ProxyPool | None = application.bot_data.get("pool")
     if pool is not None:
         await pool.aclose()
@@ -956,6 +1175,7 @@ def main() -> None:
     application.add_handler(CommandHandler("proxies", cmd_proxies))
     application.add_handler(CommandHandler("share", cmd_share))
     application.add_handler(CommandHandler("stats", cmd_stats))
+    application.add_handler(CommandHandler("channelpost", cmd_channelpost))
     application.add_handler(InlineQueryHandler(on_inline))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     application.add_handler(CallbackQueryHandler(on_more, pattern="^more$"))
