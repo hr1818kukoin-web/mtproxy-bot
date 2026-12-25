@@ -922,6 +922,24 @@ class ProxyPool:
             result.append(current)
         return result
 
+    def top(self, count: int = 5, hosted_only: bool = False) -> list[VerifiedProxy]:
+        """بهترین پروکسی‌های فعلی بدون دست‌زدن به نوبت چرخش (برای حالت inline).
+
+        برخلاف ``pick``، این متد ``_rotation_pos`` را جلو نمی‌برد تا نتایج inline
+        با پیام‌های عادی «۵ پروکسی دیگر» تداخلی نداشته باشند.
+        """
+        if count <= 0:
+            return []
+        if not self._rotation:
+            self._rebuild_rotation()
+        candidates = [
+            item
+            for item in self._verified.values()
+            if self._eligible(item) and (not hosted_only or item.iran_hosted)
+        ]
+        candidates.sort(key=self._rank_key)
+        return candidates[:count]
+
     async def wait_ready(self, timeout: float = 8.0) -> None:
         """منتظر می‌ماند تا اولین دور تست کامل شود (حداکثر تا timeout)."""
         if self._rotation:

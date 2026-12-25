@@ -26,6 +26,8 @@ from urllib.parse import quote
 from telegram import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    InlineQueryResultArticle,
+    InputTextMessageContent,
     LinkPreviewOptions,
     ReplyKeyboardMarkup,
     Update,
@@ -36,6 +38,7 @@ from telegram.ext import (
     CallbackQueryHandler,
     CommandHandler,
     ContextTypes,
+    InlineQueryHandler,
     MessageHandler,
     filters,
 )
@@ -51,6 +54,8 @@ BTN_HELP = "ℹ️ راهنما"
 
 BATCH_TTL = 6 * 3600  # دکمهٔ «هیچ‌کدام وصل نشد» تا ۶ ساعت معتبر است
 BATCH_KEEP = 80
+INLINE_RESULTS = 5  # چند پروکسی در حالت inline پیشنهاد شود
+INLINE_CACHE_TIME = 30  # ثانیه؛ نتایج inline کوتاه‌مدت کش می‌شوند تا تازه بمانند
 
 logger = logging.getLogger(__name__)
 
@@ -221,7 +226,10 @@ HELP_TEXT = (
     "(حدود ۱–۲ دقیقه بعد نتیجه در لیست دیده می‌شود).\n"
     "5️⃣ با دکمهٔ <b>🇮🇷 فقط پروکسی‌های میزبان ایران</b> می‌توانید فقط پروکسی‌هایی را ببینید که "
     "سرورشان داخل ایران است؛ برای برگشت دوباره روی همان دکمه بزنید.\n"
-    "6️⃣ برای معرفی بات به دوستان، دستور /share را بفرست یا دکمهٔ <b>📣 ارسال به دوستان</b> زیر پیام‌ها را بزن.\n\n"
+    "6️⃣ <b>حالت inline:</b> در هر چت (خصوصی یا گروه) نام کاربری بات را با @ تایپ کن و بعد از آن یک کلمه "
+    "(مثلاً «پروکسی») بنویس؛ فهرست پروکسی‌های پیشنهادی همان‌جا باز می‌شود و با انتخاب هر مورد، پیام آمادهٔ "
+    "«اتصال» در همان چت فرستاده می‌شود.\n"
+    "7️⃣ برای معرفی بات به دوستان، دستور /share را بفرست یا دکمهٔ <b>📣 ارسال به دوستان</b> زیر پیام‌ها را بزن.\n\n"
     "<b>پروکسی‌ها چطور انتخاب می‌شوند؟</b>\n"
     "• سرور بات اتصال هر پروکسی را می‌سنجد، بعد <b>هندشیک واقعی MTProxy + MTProto</b> انجام می‌دهد "
     "(ارسال درخواست به تلگرام و انتظار برای پاسخ)؛ پروکسی‌هایی که «وصل می‌شوند ولی پیام رد و بدل "
@@ -294,6 +302,21 @@ def _store_batch(
     return batch_id
 
 
+SHARE_REMINDER = (
+    "\n\n📣 اگر این بات به کارت می‌آید، با دکمهٔ «📣 ارسال به دوستان» یا دستور /share "
+    "به یک دوست معرفی‌اش کن."
+)
+
+
+def _take_share_reminder(context: ContextTypes.DEFAULT_TYPE, chat_id: int) -> str | None:
+    """یادآوری معرفی بات؛ برای هر چت فقط یک‌بار (در هر اجرای بات) برگردانده می‌شود."""
+    reminded: set = context.application.bot_data.setdefault("share_reminded", set())
+    if chat_id in reminded:
+        return None
+    reminded.add(chat_id)
+    return SHARE_REMINDER
+
+
 async def _send_proxies(context: ContextTypes.DEFAULT_TYPE, chat_id: int, pool: ProxyPool) -> None:
     """۵ پروکسی بعدی را در یک پیام جدید می‌فرستد."""
     await pool.wait_ready()
@@ -318,6 +341,9 @@ async def _send_proxies(context: ContextTypes.DEFAULT_TYPE, chat_id: int, pool: 
             context, items, iran_active, hosted_only, share_url=share_url, channel_url=channel_url
         )
         text = format_proxies(items, iran_active, hosted_only)
+        reminder = _take_share_reminder(context, chat_id)
+        if reminder:
+            text += reminder
         batch = context.application.bot_data["batches"][batch_id]
         keyboard = batch_keyboard(batch, batch_id, with_feedback=True)
     await context.bot.send_message(
@@ -366,14 +392,25 @@ def _stats_text(pool: ProxyPool) -> str:
 
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    username = await _bot_username(context)
+    inline_hint = ""
+    if username:
+        inline_hint = (
+            f"\n\n💡 <b>در هر چت، بدون باز کردن بات:</b> نام کاربری <code>@{html.escape(username)}</code> را "
+            "تایپ کن و بعد از آن یک کلمه بنویس (مثلاً «پروکسی») تا پروکسی‌های پیشنهادی همان‌جا بیایند."
+        )
     await update.effective_message.reply_text(
         "<b>سلام! 👋</b>\n"
         "من پروکسی‌های رایگان MTProxy تلگرام را از منابع تأییدشده می‌گیرم، "
         "از شبکه‌های ایران تستشان می‌کنم و فقط آن‌هایی را می‌آورم که از ایران در دسترس‌اند.\n\n"
+        "✅ <b>رایگان و بدون ثبت‌نام</b> · 🇮🇷 تست‌شده از ایران · 📨 با تست واقعی اتصال به تلگرام\n\n"
         "برای شروع روی <b>🎁 پروکسی رایگان</b> بزن یا دستور /proxies را بفرست. "
-        "برای معرفی بات به دوستان هم /share را بفرست.",
+        "اگر وصل نشد هم با دکمه‌های ✅ / ⚠️ / 🚫 بازخورد بده تا لیست سالم‌تر شود."
+        f"{inline_hint}\n\n"
+        "📣 اگر این بات به کارت آمد، با /share یا دکمهٔ «📣 ارسال به دوستان» به یک دوست معرفی‌اش کن.",
         reply_markup=main_keyboard(),
         parse_mode=ParseMode.HTML,
+        link_preview_options=NO_PREVIEW,
     )
 
 
@@ -423,6 +460,129 @@ async def cmd_share(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         parse_mode=ParseMode.HTML,
         link_preview_options=NO_PREVIEW,
     )
+
+
+def _inline_text(index: int, item: VerifiedProxy, iran_active: bool, bot_username: str | None) -> str:
+    """متن پیامی که با انتخاب هر نتیجه در حالت inline در چت فرستاده می‌شود."""
+    parts = [f"<code>{html.escape(item.proxy.server)}:{item.proxy.port}</code>", _latency_text(item, iran_active)]
+    if item.tg_latency_ms is not None:
+        parts.append(f"📨 {item.tg_latency_ms:.0f}ms")
+    if item.iran_ok_nodes > 0:
+        parts.append(f"🇮🇷 {item.iran_ok_nodes}/{item.iran_nodes_total}")
+    flags: list[str] = []
+    if item.proxy.fake_tls:
+        flags.append("🕊 fake-TLS")
+    if item.iran_hosted:
+        flags.append("🏠 میزبان ایران")
+    if item.user_good > 0:
+        flags.append(f"⭐ {item.user_good}")
+    if item.trust >= 2:
+        flags.append("✅ تأیید چند منبع")
+    lines = [
+        "<b>🌐 پروکسی رایگان MTProxy</b>",
+        "",
+        f"{index}. " + " — ".join(parts),
+    ]
+    if flags:
+        lines.append(" · ".join(flags))
+    lines += ["", "روی دکمهٔ «🔗 اتصال» بزن تا تلگرام پروکسی را فعال کند."]
+    if bot_username:
+        lines.append(f"🔗 پروکسی‌های بیشتر: @{html.escape(bot_username)}")
+    return "\n".join(lines)
+
+
+def _inline_description(item: VerifiedProxy) -> str:
+    parts = ["پروکسی رایگان MTProxy — تست‌شده از ایران ✅"]
+    if item.proxy.fake_tls:
+        parts.append("🕊 fake-TLS")
+    if item.iran_hosted:
+        parts.append("🏠 میزبان ایران")
+    if item.user_good > 0:
+        parts.append(f"⭐ {item.user_good}")
+    return " · ".join(parts)
+
+
+async def on_inline(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """حالت inline: با تایپ @نام_بات در هر چت، بهترین پروکسی‌های فعلی پیشنهاد می‌شوند.
+
+    از ``pool.top`` استفاده می‌کند تا نوبت چرخش پیام‌های عادی به هم نخورد. اگر هنوز
+    پروکسی آماده‌ای نباشد، یک نتیجهٔ راهنما با دکمهٔ باز کردن بات برمی‌گرداند.
+    """
+    query = update.inline_query
+    if query is None:
+        return
+    pool: ProxyPool = context.application.bot_data.get("pool")
+    try:
+        username = await _bot_username(context)
+        bot_url = f"https://t.me/{username}" if username else None
+        results: list[InlineQueryResultArticle] = []
+        items: list[VerifiedProxy] = []
+        iran_active = False
+        if pool is not None:
+            await pool.wait_ready(timeout=1.5)
+            iran_active = pool.iran_active
+            items = pool.top(count=INLINE_RESULTS)
+        for index, item in enumerate(items, start=1):
+            results.append(
+                InlineQueryResultArticle(
+                    id=f"p{index}-{item.proxy.hostport}"[:64],
+                    title=_connect_label(index, item, iran_active),
+                    description=_inline_description(item),
+                    input_message_content=InputTextMessageContent(
+                        message_text=_inline_text(index, item, iran_active, username),
+                        parse_mode=ParseMode.HTML,
+                        link_preview_options=NO_PREVIEW,
+                    ),
+                    reply_markup=InlineKeyboardMarkup(
+                        [[InlineKeyboardButton("🔗 اتصال", url=item.proxy.link)]]
+                    ),
+                )
+            )
+        if not items:
+            wait_text = EMPTY_IRAN_TEXT if iran_active else "⏳ هنوز پروکسی سالمی آماده نیست؛ چند لحظه بعد دوباره امتحان کن."
+            results.append(
+                InlineQueryResultArticle(
+                    id="not-ready",
+                    title="⏳ هنوز پروکسی سالمی آماده نیست",
+                    description="چند لحظه بعد دوباره امتحان کن یا بات را باز کن",
+                    input_message_content=InputTextMessageContent(
+                        message_text="<b>🎁 پروکسی رایگان MTProxy تلگرام</b>\n\n" + html.escape(wait_text),
+                        parse_mode=ParseMode.HTML,
+                        link_preview_options=NO_PREVIEW,
+                    ),
+                    reply_markup=(
+                        InlineKeyboardMarkup([[InlineKeyboardButton("🚀 باز کردن بات", url=bot_url)]])
+                        if bot_url
+                        else None
+                    ),
+                )
+            )
+        if bot_url and items:
+            results.append(
+                InlineQueryResultArticle(
+                    id="open-bot",
+                    title="🎁 دریافت ۵ پروکسی رایگان",
+                    description="بات را باز کن و پروکسی‌های تازه را مستقیم بگیر",
+                    input_message_content=InputTextMessageContent(
+                        message_text=(
+                            "<b>🎁 پروکسی رایگان MTProxy تلگرام</b>\n\n"
+                            "پروکسی‌های سالم و تست‌شده از ایران را از بات بگیر؛ رایگان و بدون ثبت‌نام."
+                        ),
+                        parse_mode=ParseMode.HTML,
+                        link_preview_options=NO_PREVIEW,
+                    ),
+                    reply_markup=InlineKeyboardMarkup(
+                        [[InlineKeyboardButton("🚀 باز کردن بات", url=bot_url)]]
+                    ),
+                )
+            )
+        await query.answer(results, cache_time=INLINE_CACHE_TIME, is_personal=False)
+    except Exception:
+        logger.exception("inline query failed")
+        try:
+            await query.answer([], cache_time=0, is_personal=True)
+        except Exception:
+            logger.exception("inline query answer failed")
 
 
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -789,12 +949,14 @@ def main() -> None:
     application.bot_data["batches"] = {}
     application.bot_data["batch_seq"] = 0
     application.bot_data["prefs"] = {}
+    application.bot_data["share_reminded"] = set()
 
     application.add_handler(CommandHandler("start", cmd_start))
     application.add_handler(CommandHandler("help", cmd_help))
     application.add_handler(CommandHandler("proxies", cmd_proxies))
     application.add_handler(CommandHandler("share", cmd_share))
     application.add_handler(CommandHandler("stats", cmd_stats))
+    application.add_handler(InlineQueryHandler(on_inline))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     application.add_handler(CallbackQueryHandler(on_more, pattern="^more$"))
     application.add_handler(CallbackQueryHandler(on_item_feedback, pattern="^fb:"))
