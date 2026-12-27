@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3DB9FF"/>
+      <stop offset="0.5" stop-color="#1B84DC"/>
+      <stop offset="1" stop-color="#0A3F8A"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.78" cy="0.18" r="0.85">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.30"/>
+      <stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#D6EAFF"/>
+    </linearGradient>
+    <linearGradient id="plane" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#35B8F8"/>
+      <stop offset="1" stop-color="#0D5CBC"/>
+    </linearGradient>
+    <linearGradient id="badge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#53E08C"/>
+      <stop offset="1" stop-color="#0FA968"/>
+    </linearGradient>
+    <filter id="shadow" x="-40%" y="-40%" width="180%" height="190%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#03214F" flood-opacity="0.45"/>
+    </filter>
+    <filter id="softshadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#03214F" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <!-- پس‌زمینه -->
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <rect width="1280" height="640" fill="url(#glow)"/>
+  <circle cx="1220" cy="40" r="260" fill="#FFFFFF" opacity="0.06"/>
+  <circle cx="60" cy="640" r="300" fill="#FFFFFF" opacity="0.05"/>
+  <circle cx="250" cy="320" r="250" fill="none" stroke="#FFFFFF" stroke-opacity="0.20" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 18"/>
+
+  <!-- سپر و هواپیمای تلگرام (سمت چپ) -->
+  <g transform="translate(60,90)">
+    <g filter="url(#shadow)">
+      <path d="M200 20 C235 39 266 45 294 47 L294 120 C294 180 257 220 200 243 C143 220 106 180 106 120 L106 47 C134 45 165 39 200 20 Z" fill="url(#shield)"/>
+    </g>
+    <g filter="url(#softshadow)">
+      <path d="M262 74 L219 200 L194 142 L138 117 Z" fill="url(#plane)" stroke="url(#plane)" stroke-width="5" stroke-linejoin="round"/>
+    </g>
+    <path d="M262 74 L194 142" stroke="#8FD8FF" stroke-width="4" stroke-linecap="round" opacity="0.95"/>
+    <g filter="url(#softshadow)">
+      <circle cx="268" cy="212" r="31" fill="url(#badge)" stroke="#FFFFFF" stroke-width="6"/>
+    </g>
+    <path d="M254 212 L264 222 L283 202" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- نشانک بالا -->
+  <g filter="url(#softshadow)">
+    <rect x="880" y="58" width="336" height="58" rx="29" fill="#FFFFFF" fill-opacity="0.16" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2"/>
+  </g>
+  <circle cx="906" cy="87" r="8" fill="#53E08C"/>
+  <text x="1062" y="97" text-anchor="middle" direction="rtl" font-family="Vazirmatn, Segoe UI, Tahoma, sans-serif" font-size="27" font-weight="700" fill="#FFFFFF">هر ساعت به‌روز می‌شود</text>
+
+  <!-- عنوان -->
+  <text x="829" y="234" text-anchor="middle" direction="rtl" font-family="Vazirmatn, Segoe UI, Tahoma, sans-serif" font-size="64" font-weight="800" fill="#FFFFFF" filter="url(#softshadow)">پروکسی رایگان MTProxy</text>
+
+  <!-- زیرعنوان -->
+  <text x="860" y="312" text-anchor="middle" direction="rtl" font-family="Vazirmatn, Segoe UI, Tahoma, sans-serif" font-size="35" font-weight="600" fill="#EAF6FF">تست‌شده از ایران · سالم و تازه · فقط با یک لمس</text>
+
+  <!-- ویژگی‌ها -->
+  <g font-family="Vazirmatn, Segoe UI, Tahoma, sans-serif" font-size="26" font-weight="700" fill="#FFFFFF">
+    <g filter="url(#softshadow)">
+      <rect x="864" y="370" width="352" height="64" rx="32" fill="#FFFFFF" fill-opacity="0.14" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="2"/>
+    </g>
+    <text x="1040" y="412" text-anchor="middle" direction="rtl">✅ هندشیک واقعی تلگرام</text>
+    <g filter="url(#softshadow)">
+      <rect x="498" y="370" width="350" height="64" rx="32" fill="#FFFFFF" fill-opacity="0.14" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="2"/>
+    </g>
+    <text x="673" y="412" text-anchor="middle" direction="rtl">🇮🇷 تست از شبکه‌های ایران</text>
+  </g>
+
+  <!-- پایین: لینک بات -->
+  <g filter="url(#softshadow)">
+    <rect x="710" y="486" width="506" height="86" rx="43" fill="#FFFFFF"/>
+  </g>
+  <g transform="translate(728,503)">
+    <circle cx="26" cy="26" r="26" fill="#1E8FE0"/>
+    <path d="M13 27 L39 15 L31 39 L25 30 Z" fill="#FFFFFF"/>
+  </g>
+  <text x="1002" y="541" text-anchor="middle" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="34" font-weight="800" fill="#0B4C9B">t.me/mtproxy_free_iran</text>
+</svg>

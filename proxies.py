@@ -97,6 +97,14 @@ MT_CONCURRENCY = 12  # اتصال هم‌زمان
 MT_TIMEOUT = 6.0  # مهلت هر تست (ثانیه)
 MT_STRICT_MIN = 10  # اگر این تعداد پروکسی تست کامل را پاس کرده باشند، ناموفق‌ها حذف می‌شوند
 
+# --- تست تازه هنگام نمایش (تا پروکسیِ مرده به کاربر نشان داده نشود) ---
+FRESH_CACHE = 45  # ثانیه؛ اگر هندشیک واقعی این مورد کمتر از این مدت پیش موفق بوده، دوباره تست نمی‌شود
+FRESH_TIMEOUT = 3.0  # مهلت هر هندشیک هنگام نمایش (ثانیه)
+FRESH_EXTRA = 6  # چند کاندید اضافه در هر دور، برای جبران مواردی که همین حالا جواب نمی‌دهند
+FRESH_CONCURRENCY = 12  # اتصال هم‌زمان
+FRESH_RETRY = 120  # ثانیه؛ موردی که در تست تازه رد شد، بعد از این مدت زودتر از موعد عادی دوباره تست می‌شود
+
+
 def _env_state_file() -> str:
     """مسیر فایل وضعیت از متغیر محیطی STATE_FILE؛ پیش‌فرض: verified.json کنار همین فایل.
 
@@ -754,6 +762,10 @@ class ProxyPool:
             item = self._verified.get(key)
             if item is not None:
                 item.user_bad += 1
+                # بعد از پایان دورهٔ کنارگذاری باید دوباره از ایران و با هندشیک واقعی تأیید شود.
+                item.iran_checked_at = 0.0
+                item.mt_checked_at = 0.0
+                item.mt_ok = False
                 count += 1
         self._rebuild_rotation()
         self._save_state()
@@ -826,24 +838,27 @@ class ProxyPool:
                     return True
         return False
 
-    def _eligible(self, item: VerifiedProxy) -> bool:
+    def _eligible(self, item: VerifiedProxy, strict_mt: bool = True) -> bool:
         if not item.session_ok or self._bad(item.proxy.key):
             return False
         if self.iran_active and item.iran_ok_nodes <= 0:
             return False
-        if item.mt_checked_at > 0 and not item.mt_ok and self._strict_ok:
+        # پروکسی‌ای که هندشیک واقعی‌اش ناموفق بوده هرگز بالاتر از پروکسی تأییدشده نمایش داده نمی‌شود.
+        if strict_mt and item.mt_checked_at > 0 and not item.mt_ok and (self._strict_ok or self.iran_active):
             return False
         return True
 
     def _rank_key(self, item: VerifiedProxy) -> tuple:
         tg = item.tg_latency_ms if item.tg_latency_ms is not None else 9999.0
         fake_tls = 0 if item.proxy.fake_tls else 1
+        # امتیاز کاربران: هر گزارش «خوب بود» یک امتیاز مثبت و هر گزارش منفی یک امتیاز منفی است.
+        feedback = item.user_bad - item.user_good
         if self.iran_active:
             return (
-                -item.user_good,
+                feedback,
+                0 if item.mt_ok else 1,
                 -item.iran_ok_nodes,
                 item.iran_latency_ms if item.iran_latency_ms is not None else 9999.0,
-                0 if item.mt_ok else 1,
                 tg,
                 fake_tls,
                 0 if item.iran_hosted else 1,
@@ -851,7 +866,7 @@ class ProxyPool:
                 item.latency_ms,
             )
         return (
-            -item.user_good,
+            feedback,
             0 if item.mt_ok else 1,
             tg,
             fake_tls,
@@ -875,6 +890,13 @@ class ProxyPool:
             key=self._rank_key,
         )[:SERVE_POOL]
         if not ranked:
+            # اگر همهٔ مواردِ ایران‌تأییدشده در تست هندشیک واقعی رد شده‌اند، حداقل یک لیست جایگزین
+            # (از میان همان‌ها) نگه می‌داریم تا کاربر پیام خالی نبیند؛ تست تازه هنگام نمایش سالم‌ها را جدا می‌کند.
+            ranked = sorted(
+                (item for item in self._verified.values() if self._eligible(item, strict_mt=False)),
+                key=self._rank_key,
+            )[:SERVE_POOL]
+        if not ranked:
             self._rotation = []
             self._rotation_pos = 0
             return
@@ -892,6 +914,31 @@ class ProxyPool:
 
     # ---------- انتخاب برای نمایش ----------
 
+    def _next_rotation_items(
+        self, count: int, hosted_only: bool, skip: set[Key]
+    ) -> list[VerifiedProxy]:
+        """موارد بعدی لیست چرخشی را برمی‌گرداند و نوبت چرخش را جلو می‌برد."""
+        result: list[VerifiedProxy] = []
+        attempts = 0
+        limit = min(count, len(self._rotation))
+        while len(result) < limit and attempts < len(self._rotation) * 2:
+            attempts += 1
+            if self._rotation_pos >= len(self._rotation):
+                self._rotation_pos = 0
+            item = self._rotation[self._rotation_pos]
+            self._rotation_pos += 1
+            key = item.proxy.key
+            if key in skip:
+                continue
+            current = self._verified.get(key)
+            if current is None or not self._eligible(current, strict_mt=False):
+                continue
+            if hosted_only and not current.iran_hosted:
+                continue
+            skip.add(key)
+            result.append(current)
+        return result
+
     def pick(self, count: int = 5, hosted_only: bool = False) -> list[VerifiedProxy]:
         """بهترین پروکسی‌های تأییدشده را به‌صورت چرخشی برمی‌گرداند."""
         if count <= 0:
@@ -900,27 +947,7 @@ class ProxyPool:
             self._rebuild_rotation()
         if not self._rotation:
             return []
-        result: list[VerifiedProxy] = []
-        seen: set[Key] = set()
-        limit = min(count, len(self._rotation))
-        attempts = 0
-        while len(result) < limit and attempts < len(self._rotation) * 2:
-            attempts += 1
-            if self._rotation_pos >= len(self._rotation):
-                self._rotation_pos = 0
-            item = self._rotation[self._rotation_pos]
-            self._rotation_pos += 1
-            key = item.proxy.key
-            if key in seen:
-                continue
-            current = self._verified.get(key)
-            if current is None or not self._eligible(current):
-                continue
-            if hosted_only and not current.iran_hosted:
-                continue
-            seen.add(key)
-            result.append(current)
-        return result
+        return self._next_rotation_items(count, hosted_only, set())
 
     def top(self, count: int = 5, hosted_only: bool = False) -> list[VerifiedProxy]:
         """بهترین پروکسی‌های فعلی بدون دست‌زدن به نوبت چرخش (برای حالت inline).
@@ -932,13 +959,121 @@ class ProxyPool:
             return []
         if not self._rotation:
             self._rebuild_rotation()
-        candidates = [
+        base = [
             item
             for item in self._verified.values()
-            if self._eligible(item) and (not hosted_only or item.iran_hosted)
+            if self._eligible(item, strict_mt=False) and (not hosted_only or item.iran_hosted)
         ]
+        strict = [item for item in base if self._eligible(item)]
+        candidates = strict or base
         candidates.sort(key=self._rank_key)
         return candidates[:count]
+
+    # ---------- تأیید تازه هنگام نمایش ----------
+
+    async def _fresh_probe(self, candidates: list[VerifiedProxy]) -> set[Key]:
+        """هندشیک واقعی MTProto را همین حالا برای کاندیدها انجام می‌دهد؛ کلیدهای موفق را برمی‌گرداند.
+
+        نتیجهٔ هر مورد در استخر ثبت می‌شود: موفق‌ها با تأخیر تازه، و ناموفق‌ها با
+        ``mt_ok=False`` تا از لیست نمایش کنار بروند و زودتر (بعد از ``FRESH_RETRY`` ثانیه)
+        دوباره در چرخهٔ تست MTProto آزمایش شوند.
+        """
+        now = time.time()
+        to_probe = [item for item in candidates if now - item.mt_checked_at >= FRESH_CACHE]
+        if to_probe:
+            semaphore = asyncio.Semaphore(FRESH_CONCURRENCY)
+
+            async def worker(item: VerifiedProxy) -> tuple[Key, float | None]:
+                async with semaphore:
+                    latency = await mtprobe.probe(
+                        item.proxy.server, item.proxy.port, item.proxy.secret, timeout=FRESH_TIMEOUT
+                    )
+                return item.proxy.key, latency
+
+            results = await asyncio.gather(*(worker(item) for item in to_probe))
+            checked = time.time()
+            async with self._lock:
+                ok = 0
+                for key, latency in results:
+                    current = self._verified.get(key)
+                    if current is None:
+                        continue
+                    current.mt_ok = latency is not None
+                    current.tg_latency_ms = latency
+                    if latency is not None:
+                        current.mt_checked_at = checked
+                        ok += 1
+                    else:
+                        # ناموفق‌ها به‌جای ۲۰ دقیقه، حدود ۲ دقیقهٔ بعد دوباره تست می‌شوند.
+                        current.mt_checked_at = checked - MT_RECHECK + FRESH_RETRY
+                self._rebuild_rotation()
+                self._save_state()
+            logger.info("fresh mtproto check: tested=%d ok=%d", len(to_probe), ok)
+        oldest_ok = time.time() - MT_RECHECK * 3
+        alive: set[Key] = set()
+        for item in candidates:
+            current = self._verified.get(item.proxy.key)
+            if current is not None and current.mt_ok and current.mt_checked_at >= oldest_ok:
+                alive.add(item.proxy.key)
+        return alive
+
+    async def pick_fresh(self, count: int = 5, hosted_only: bool = False) -> list[VerifiedProxy]:
+        """مثل ``pick``، اما هر مورد پیش از نمایش با هندشیک واقعی MTProto همین لحظه تأیید می‌شود.
+
+        اگر بعضی از کاندیدها همین حالا جواب ندهند، به‌جای آن‌ها کاندیدهای بعدی آزمایش و
+        جایگزین می‌شوند تا پیام کاربر تا حد ممکن فقط پروکسی‌های سالمِ همین لحظه را داشته باشد.
+        """
+        if count <= 0:
+            return []
+        if not self._rotation:
+            self._rebuild_rotation()
+        if not self._rotation:
+            return []
+        result: list[VerifiedProxy] = []
+        skip: set[Key] = set()
+        for _ in range(4):
+            need = count - len(result)
+            if need <= 0:
+                break
+            batch = self._next_rotation_items(need + FRESH_EXTRA, hosted_only, skip)
+            if not batch:
+                break
+            alive = await self._fresh_probe(batch)
+            for item in batch:
+                if item.proxy.key in alive:
+                    current = self._verified.get(item.proxy.key, item)
+                    result.append(current)
+                    if len(result) >= count:
+                        break
+        return result[:count]
+
+    async def top_fresh(self, count: int = 5, hosted_only: bool = False) -> list[VerifiedProxy]:
+        """مثل ``top``، اما هندشیک واقعی MTProto همین حالا برای کاندیدها انجام می‌شود.
+
+        برای پست‌های کانال و حالت inline استفاده می‌شود تا پروکسی مرده در پست نیاید.
+        """
+        if count <= 0:
+            return []
+        if not self._rotation:
+            self._rebuild_rotation()
+        result: list[VerifiedProxy] = []
+        skip: set[Key] = set()
+        for _ in range(3):
+            need = count - len(result)
+            if need <= 0:
+                break
+            batch = [item for item in self.top(count=need + FRESH_EXTRA, hosted_only=hosted_only) if item.proxy.key not in skip]
+            if not batch:
+                break
+            skip.update(item.proxy.key for item in batch)
+            alive = await self._fresh_probe(batch)
+            for item in batch:
+                if item.proxy.key in alive:
+                    current = self._verified.get(item.proxy.key, item)
+                    result.append(current)
+                    if len(result) >= count:
+                        break
+        return result[:count]
 
     async def wait_ready(self, timeout: float = 8.0) -> None:
         """منتظر می‌ماند تا اولین دور تست کامل شود (حداکثر تا timeout)."""

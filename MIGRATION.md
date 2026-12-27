@@ -12,7 +12,8 @@
 
 | فایل | کاربرد |
 |---|---|
-| `bot.py`، `proxies.py`، `mtprobe.py` | کد کامل بات (نسخهٔ ۴٫۱: بازخورد جدا برای هر اتصال، `/share`، تست واقعی MTProto و ایران) |
+| `bot.py`، `proxies.py`، `mtprobe.py` | کد کامل بات (بازخورد جدا برای هر اتصال، `/share`، تست واقعی MTProto و ایران، تأیید تازه هنگام نمایش، پست تصویری ساعتی کانال) |
+| `channel_banner.png` | بنر تصویری پست خودکار کانال (کنار `bot.py` بگذارید؛ اگر نباشد پست متنی می‌رود) |
 | `requirements.txt` | وابستگی‌های پایتون (`python-telegram-bot`، `httpx`، `cryptography`) |
 | `install-docker.sh` | **نصب خودکار با Docker** روی سرور لینوکسی: نصب Docker، پرسیدن توکن، ساخت `.env`، بالا آوردن کانتینر، نمایش لاگ |
 | `install-systemd.sh` | **نصب خودکار بدون Docker** روی Ubuntu/Debian: venv، کاربر سیستمی `mtproxy`، سرویس systemd در `/opt/mtproxy-bot` |
@@ -71,7 +72,7 @@ sudo bash install-systemd.sh     # گزینهٔ ب: بدون Docker (فقط Ubun
 
 از پنل Botkeep وارد سرور `holo` شوید:
 
-1. **کد (از قبل در این زیپ هست، ولی برای اطمینان):** تب **Files** → فایل‌های `bot.py`، `proxies.py`، `mtprobe.py`، `requirements.txt` را می‌بینید. اگر تغییری در پنل داده‌اید، دانلودشان کنید. راه دیگر: تب **Export/ZIP** در Botkeep (فایل‌های `.env` و `.botkeep` را صادر نمی‌کند که اشکالی ندارد) یا مخزن GitHub: `https://github.com/hr1818kukoin-web/mtproxy-bot`.
+1. **کد (از قبل در این زیپ هست، ولی برای اطمینان):** تب **Files** → فایل‌های `bot.py`، `proxies.py`، `mtprobe.py`، `channel_banner.png`، `requirements.txt` را می‌بینید. اگر تغییری در پنل داده‌اید، دانلودشان کنید. راه دیگر: تب **Export/ZIP** در Botkeep (فایل‌های `.env` و `.botkeep` را صادر نمی‌کند که اشکالی ندارد) یا مخزن GitHub: `https://github.com/hr1818kukoin-web/mtproxy-bot`.
 2. **فایل وضعیت `verified.json` (اختیاری ولی توصیه‌شده):** تب **Files** → روی `verified.json` کلیک کنید → دانلود کنید. این فایل حدود ۳۰ کیلوبایت است.
 3. **توکن:** مقدار Secret به نام `BOT_TOKEN` در تب **Environment** است. اگر نمی‌توانید آن را ببینید، از @BotFather دوباره بگیرید (توکن عوض نمی‌شود و بات قبلی تا وقتی روشن باشد با همان کار می‌کند).
 4. **لینک کانال (اختیاری):** اگر در Botkeep متغیر `CHANNEL_URL` گذاشته بودید، همان مقدار را در سرور جدید هم بگذارید.
@@ -159,7 +160,7 @@ docker compose logs -f --tail=50
 
 ```bash
 sudo mkdir -p /opt/mtproxy-bot && cd /opt/mtproxy-bot
-# فایل‌های bot.py، proxies.py، mtprobe.py، requirements.txt، verified.json را اینجا کپی کنید
+# فایل‌های bot.py، proxies.py، mtprobe.py، channel_banner.png، requirements.txt، verified.json را اینجا کپی کنید
 sudo useradd --system --home-dir /opt/mtproxy-bot --shell /usr/sbin/nologin mtproxy
 sudo python3 -m venv .venv
 sudo .venv/bin/pip install -r requirements.txt
@@ -197,6 +198,7 @@ journalctl -u mtproxy-bot -f
    - `catalog refreshed: N proxies` (یا `loaded N previously verified proxies (… flagged bad) from state file` اگر `verified.json` آورده‌اید)
    - بعد از حدود ۲۰–۳۰ ثانیه: `iran check: tested=5 ok=… iran_alive=… best_iran_ms=…`
    - بعد از حدود ۴۵ ثانیه: `mtproto check: tested=… ok=… full_alive=… best_tg_ms=…`
+   - اگر کانال تنظیم شده باشد: `channel auto-post: enabled target=… schedule=hourly at :00 (Tehran)` و سر ساعت `channel post sent: … photo=True` (اگر عکس رد شود `photo=False` یا خطای `channel photo post failed … trying text post instead`).
    - اگر خط `WARNING`/`ERROR`/`Traceback` دیدید، بخش ۸ (عیب‌یابی) را ببینید.
 6. **تست در تلگرام:**
    - `/start` → دکمه‌های «🎁 پروکسی رایگان»، «📊 وضعیت لیست»، «ℹ️ راهنما» بیاید.
