@@ -225,7 +225,7 @@ journalctl -u mtproxy-bot -f
   sudo tar czf /root/mtproxy-state-$(date +%F).tar.gz -C /opt/mtproxy-bot verified.json crash.log
   ```
 - برای بردن به سرور بعدی، فقط `verified.json` را در جای درست (`data/` یا `/opt/mtproxy-bot/`) بگذارید. اگر بات در حال اجراست، بعد از کپی یک‌بار ری‌استارت کنید تا فایل جدید خوانده شود. (بات هنگام توقف تمیز هم وضعیت را ذخیره می‌کند.)
-- به‌روزرسانی کد: فایل‌های جدید `bot.py`/`proxies.py`/`mtprobe.py` را از GitHub یا زیپ جایگزین کنید؛ Docker: `docker compose up -d --build`؛ systemd: `chown + systemctl restart mtproxy-bot`.
+- به‌روزرسانی کد: فایل‌های جدید `bot.py`/`proxies.py`/`mtprobe.py`/`channel_banner.png` را از GitHub یا زیپ جایگزین کنید؛ Docker: `docker compose up -d --build`؛ systemd: `chown + systemctl restart mtproxy-bot`.
 
 ---
 

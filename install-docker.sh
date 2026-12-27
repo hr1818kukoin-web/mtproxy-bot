@@ -103,7 +103,7 @@ cat <<EOF
   لاگ زنده:        $COMPOSE logs -f --tail=50
   توقف تمیز:       $COMPOSE stop            # وضعیت در data/verified.json ذخیره می‌شود
   شروع دوباره:     $COMPOSE up -d
-  به‌روزرسانی کد:   فایل‌های جدید bot.py / proxies.py / mtprobe.py را جایگزین کنید و بزنید: $COMPOSE up -d --build
+  به‌روزرسانی کد:   فایل‌های جدید bot.py / proxies.py / mtprobe.py / channel_banner.png را جایگزین کنید و بزنید: $COMPOSE up -d --build
   فایل وضعیت:      ./data/verified.json     # برای بکاپ یا انتقال به سرور بعدی
   فایل لاگ:        ./data/crash.log
   تنظیمات:         ./.env                   # توکن و کانال؛ هرگز آن را جایی منتشر نکنید

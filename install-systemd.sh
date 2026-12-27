@@ -44,10 +44,10 @@ fi
 # ---------- ۳) کپی فایل‌ها ----------
 say "کپی فایل‌ها به $INSTALL_DIR ..."
 mkdir -p "$INSTALL_DIR"
-for f in bot.py proxies.py mtprobe.py requirements.txt; do
+for f in bot.py proxies.py mtprobe.py requirements.txt channel_banner.png; do
   [ -f "$SRC_DIR/$f" ] || die "فایل $f کنار اسکریپت پیدا نشد. زیپ را کامل استخراج کرده‌اید؟"
 done
-install -m 644 "$SRC_DIR/bot.py" "$SRC_DIR/proxies.py" "$SRC_DIR/mtprobe.py" "$SRC_DIR/requirements.txt" "$INSTALL_DIR/"
+install -m 644 "$SRC_DIR/bot.py" "$SRC_DIR/proxies.py" "$SRC_DIR/mtprobe.py" "$SRC_DIR/requirements.txt" "$SRC_DIR/channel_banner.png" "$INSTALL_DIR/"
 if [ -f "$SRC_DIR/README.md" ]; then install -m 644 "$SRC_DIR/README.md" "$INSTALL_DIR/"; fi
 if [ -f "$SRC_DIR/PROMO.md" ]; then install -m 644 "$SRC_DIR/PROMO.md" "$INSTALL_DIR/"; fi
 
@@ -148,6 +148,6 @@ cat <<EOF
   تنظیمات:         $INSTALL_DIR/.env              # توکن و کانال؛ هرگز آن را منتشر نکنید
   شروع/توقف:       systemctl start|stop|restart $SERVICE_NAME
   وضعیت:           systemctl status $SERVICE_NAME
-  به‌روزرسانی کد:   فایل‌های جدید bot.py / proxies.py / mtprobe.py را در $INSTALL_DIR جایگزین کنید،
+  به‌روزرسانی کد:   فایل‌های جدید bot.py / proxies.py / mtprobe.py / channel_banner.png را در $INSTALL_DIR جایگزین کنید،
                    سپس:  chown -R $SERVICE_USER:$SERVICE_USER $INSTALL_DIR && systemctl restart $SERVICE_NAME
 EOF

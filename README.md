@@ -77,7 +77,7 @@
 1. **ساخت بات:** در تلگرام به [@BotFather](https://t.me/BotFather) پیام بدهید، `/newbot` را بزنید و توکن را کپی کنید. (توکن را در چت یا داخل فایل‌ها نگذارید.)
 2. **ساخت سرور:** در پنل Botkeep وارد شوید، **Start free / New server** را بزنید و پروفایل **Python** را انتخاب کنید.
 3. **آپلود کد:** یکی از دو راه:
-   - **ZIP/فایل‌ها:** `bot.py`، `proxies.py`، `mtprobe.py` و `requirements.txt` را در ریشهٔ سرور آپلود کنید؛ یا
+   - **ZIP/فایل‌ها:** `bot.py`، `proxies.py`، `mtprobe.py`، `channel_banner.png` و `requirements.txt` را در ریشهٔ سرور آپلود کنید؛ یا
    - **GitHub:** این فایل‌ها را در یک ریپازیتوری بگذارید و در Botkeep با «Import from GitHub» وصل کنید.
 4. **دستور اجرا (Start command):** `python bot.py`
 5. **نصب وابستگی‌ها:** Botkeep در Redeploy خودش `requirements.txt` را نصب می‌کند؛ وگرنه در Build/Install Command بنویسید: `pip install -r requirements.txt`
@@ -155,7 +155,7 @@ sudo journalctl -u mtproxy-bot -f
 
 ### چک‌لیست مهاجرت از Botkeep بدون آسیب به بات
 
-1. **کد را بردارید:** از تب Files در Botkeep فایل‌های `bot.py`، `proxies.py`، `mtprobe.py` و `requirements.txt` را دانلود کنید (یا از GitHub همین مخزن / فایل `mtproxy-bot.zip`).
+1. **کد را بردارید:** از تب Files در Botkeep فایل‌های `bot.py`، `proxies.py`، `mtprobe.py`، `channel_banner.png` و `requirements.txt` را دانلود کنید (یا از GitHub همین مخزن / فایل `mtproxy-bot.zip`).
 2. **وضعیت را هم بردارید (اختیاری ولی خوب):** فایل `verified.json` را از Botkeep دانلود کنید؛ پروکسی‌های تأییدشده، امتیاز ✅/🚫 کاربران و لیست کنارگذاشته‌ها داخل آن است. اگر نباشد بات از صفر شروع می‌کند و مشکلی پیش نمی‌آید.
 3. **سرور جدید را آماده کنید:** طبق یکی از گزینه‌های بالا کد را بگذارید و `BOT_TOKEN` را تنظیم کنید. اگر `verified.json` را آورده‌اید، کنار `bot.py` بگذارید یا با `STATE_FILE` به مسیرش اشاره کنید.
 4. **بات قدیمی را خاموش کنید:** در Botkeep سرور را Stop کنید (یا صبر کنید تا منقضی شود). **مهم:** تلگرام اجازه نمی‌دهد دو نمونه با یک توکن هم‌زمان `getUpdates` بزنند؛ اگر هر دو روشن باشند، تلگرام خطای `Conflict: terminated by other getUpdates request` می‌دهد و ممکن است پیام‌های کاربران گم شوند. پس اول قدیمی را خاموش، بعد جدید را روشن کنید.
