@@ -722,7 +722,9 @@ def _channel_post_content(
         "👆 روی دکمهٔ «اتصال» بزنید تا تلگرام پروکسی را فعال کند.",
     ]
     if bot_url and bot_username:
-        lines += ["", f"🤖 <b>پروکسی‌های بیشتر و تازه:</b> {bot_url}"]
+        # آدرس بات در پایین‌ترین خط پیام، به‌صورت تگ @username که لینک کلیک‌پذیر به بات است.
+        tag = f'<a href="{html.escape(bot_url, quote=True)}">@{html.escape(bot_username)}</a>'
+        lines += ["", f"🤖 <b>پروکسی‌های بیشتر و رایگان:</b> {tag}"]
         rows.append([InlineKeyboardButton("🤖 دریافت پروکسی رایگان از بات", url=bot_url)])
         share_url = _share_url(bot_username)
         if share_url:
